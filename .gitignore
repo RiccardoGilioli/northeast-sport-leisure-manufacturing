@@ -1,0 +1,13 @@
+# R / RStudio
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.nb.html
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+# Firm-level data from a licensed company database: not redistributable
+data/

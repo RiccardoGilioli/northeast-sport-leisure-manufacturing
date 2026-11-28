@@ -1,0 +1,929 @@
+---
+title: "Pulizia dati mstl"
+output: html_notebook
+---
+
+## Pulizia dati
+
+Carica libererie necessarie
+
+```{r}
+library(readxl)
+library(here)
+library(dplyr)
+getwd()
+```
+
+Apertura dati e conversione in numeric delle colonne numeriche
+
+```{r}
+data <- read_xls(here("data/1603 mstl.xls"))
+data
+
+data <- data %>%
+  mutate(across(
+    `Valore Aggiunto\nmigl EUR\nUltimo anno disp.`:`Dipendenti (Ultimo anno)\nUltimo anno disp.`,
+    as.numeric
+  ))%>%
+  relocate(`Indirizzo sede legale - Regione`, .after = Provincia) %>% 
+  select(!...1)
+
+```
+
+Salvare dati e riaprire
+
+```{r}
+write.csv(data, here("data/puliti 1603 mstl.csv"))
+```
+
+```{r}
+data <- read.csv(here("data/puliti 1603 mstl.csv"))
+
+```
+
+Tenere solo aziende attive (nel momento dell'estrazione), che hanno bilanci per tutti e tre gli anni (2022,2023,2024) e che hanno bilanci non consolidati
+
+```{r}
+data <- data %>%
+  filter(Stato.giuridico=="Attiva") %>% 
+  filter(Descrizione.di.consolidamento=="Non Cons.")
+
+data_chiuso <- data %>%
+  filter(
+    !is.na(Ricavi.delle.vendite.migl.EUR.2024) & Ricavi.delle.vendite.migl.EUR.2024 != 0,
+    !is.na(Ricavi.delle.vendite.migl.EUR.2023) & Ricavi.delle.vendite.migl.EUR.2023 != 0,
+    !is.na(Ricavi.delle.vendite.migl.EUR.2022) & Ricavi.delle.vendite.migl.EUR.2022 != 0
+  )
+
+
+```
+
+### Calzature: isolare aziende che producono calzature per uso sportivo
+
+Imprese con codice ATECO 152010 (calzature), quante sono?
+
+```{r}
+rs_calzature <- data_chiuso %>% 
+  filter(ATECO.2007.codice== "152010") %>%
+  select(Ragione.sociale,
+         Provincia, Codice.fiscale)
+length(rs_calzature$Ragione.sociale)
+```
+
+Selezione manuale imprese settore calzaturiero che realizzano calzature sportive
+
+```{r}
+sport_calz <- c("ALPINESTARS S.P.A.",
+                "GRISPORT S.P.A.",
+                "DIADORA S.P.A.",
+                "CALZATURIFICIO S.C.A.R.P.A. S.P.A.",
+                "DIAMANT S.R.L.",
+                "LOTTO SPORT ITALIA S.P.A.",
+                "DALBELLO S.R.L.",
+                "GARSPORT S.R.L.",
+                "NORTHWAVE S.R.L.",
+                "SIDI SPORT S.R.L.",
+                "CRISPI SPORT S.R.L.",
+                "AKU ITALIA S.R.L.",
+                "GARMONT INTERNATIONAL S.R.L.",
+                "M.G.M. S.P.A.",
+                "GAERNE S.P.A.",
+                "CALZATURIFICIO ZAMBERLAN S.R.L.",
+                "M & G SRL",
+                "CUNIAL - COMPONENTS S.R.L.",
+                "MEET ITALIA SRL",
+                "EDEA S.R.L.",
+                "OLANG S.R.L.",
+                "FORMABOOTS S.P.A.",
+                "CALZATURIFICIO ANTIS S.R.L.",
+                "GARDEN SPORT S.R.L.",
+                "DIOTTO S.R.L.",
+                "BELT SYSTEM SRL",
+                "GIANNI FALCO S.R.L.",
+                "ARMOND S.R.L.",
+                "M & M CALZATURIFICIO S.R.L.",
+                "LOMER S.R.L.",
+                "CALZATURIFICIO GRO NELL S.R.L.",
+                "SABENA CALZATURIFICIO S.R.L.",
+                "FITWELL 4.0 S.R.L.",
+                "CALZATURIFICIO TREEMME S.R.L.",
+                "FRANCO TUCCI S.R.L.",
+                "SERGIO GRASSO INDUSTRIES S.R.L.",
+                "MALAICA SRL",
+                "CONSULT LINE S.R.L.",
+                "KOSTYLE S.R.L.",
+                "PAOUL SRL",
+                "UDOG SRL",
+                "MHS S.R.L.",
+                "IMPUT SHOES SOCIETA' A RESPONSABILITA' LIMITATA SEMPLIFICATA",
+                "STYL GRAND S.R.L.",
+                "SPORT BRANDS ITALY S.R.L.",
+                "VEXELL S.R.L."
+                )
+sport_calz
+length(sport_calz)
+```
+
+#### Riserve
+
+##### Imprese escluse
+
+-   CALZATURIFICIO SKANDIA S.P.A. produce sia scarpe da trekking che altri tipi di scarpe
+
+-   FRASSON S.P.A. produce suole per scarpe ANCHE da trekking
+
+-   FP SPORT SRL produce anche scarpe da lavoro
+
+-   POLO-LAB S.R.L. sia trekking sia passeggio sia lavoro
+
+-   TEAM FORM SRL produce componenti termoformati urilizzati anche per l'abbigliamento sportivo
+
+##### Imprese incluse
+
+-   CRISPI SPORT S.R.L. inclusa anche se produce scarpone per tagliaboschi
+
+-   CUNIAL - COMPONENTS S.R.L. produce componeneti anche per anti infortunisca
+
+-   CALZATURIFICIO ANTIS S.R.L. produce scarpe da moto, ma acnhe segmento sneakers
+
+-   DIOTTO S.R.L. scarpe da caccia
+
+-   GIANNI FALCO S.R.L. stivali moto
+
+-   M & M CALZATURIFICIO S.R.L. risuolatura scarpe per lo sport
+
+-   MALAICA SRL protezioni per cavalli da corsa
+
+-   MHS S.R.L. prodotti per hockey
+
+### Confezioni di abbigliamento sportivo o di altri indumenti particolari: isolare imprese che realizzano confezioni di abbigliamento sportivo
+
+Imprese con codice ATECO 141929, quante sono?
+
+```{r}
+conf_sport <- data_chiuso %>% 
+  filter(ATECO.2007.codice== "141929")
+length(conf_sport$Ragione.sociale)
+```
+
+Selezione manauke delle imprese con codice ATECO 141929 che NON realizzano confezioni di abbigliamento sportivo
+
+```{r}
+NO_sport_cong <- c(
+  "MEETING GROUP S.P.A.",
+  "CONFEZIONI MAJOR S.R.L.",
+  "OPACO SRL",
+  "PALMISLE SRL",
+  "PSP COMPANY SRL",
+  "LIDO S.R.L.",
+  "MARIC S.R.L.",
+  "CONFEZIONI LUNARDI SRL",
+  "L & S S.R.L.",
+  "AGO.FIL S.R.L.",
+  "MAVRI CONF. SRL",
+  "MAGLIFICIO ERRE-BI SRL",
+  "UNIFORMI ITALIANE S.R.L.",
+  "CONFEZIONI 2M S.R.L.",
+  "SEAY S.R.L. SOCIETA' BENEFIT",
+  "D. & B. CONFEZIONI SOCIETA' A RESPONSABILITA' LIMITATA SEMPLIFICA",
+  "DVR SRL",
+  "LA FILANDERIA SOCIETA' A RESPONSABILITA' LIMITATA SEMPLIFICATA",
+  "K MODE S.R.L.",
+  "RE3 SRL SOCIETA' BENEFIT",
+  "AUTHIER SRL"
+)
+
+```
+
+Numero imprese con ateco 141929 che producono confezioni di abbigliamento sportivo
+
+```{r}
+sport_conf <- data_chiuso %>%
+  filter(ATECO.2007.codice== "141929") %>%
+  filter(!( Ragione.sociale %in% NO_sport_cong))
+
+length(sport_conf$Ragione.sociale)
+```
+
+#### Riserve
+
+##### ESCLUSI (inclusi nella lista sopra)
+
+-   MEETING GROUP S.P.A. perchè fa produzione conto terzi generale
+
+-   OPACO SRL serigrafie PALMISLE SRL produce accessori
+
+-   PSP COMPANY SRL materassi
+
+-   LIDO S.R.L. abbigliamento generico
+
+-   CONFEZIONI LUNARDI SRL abiti femminili
+
+-   L & S S.R.L. etichette
+
+-   AGO.FIL S.R.L. abbigliamento epr bambini
+
+-   MAGLIFICIO ERRE-BI SRL
+
+-   MAVRI CONF. SRL
+
+-   SEAY S.R.L. SOCIETA' BENEFIT abbigliamento generico
+
+-   D. & B. CONFEZIONI SOCIETA' A RESPONSABILITA' LIMITATA SEMPLIFICA confezioni generiche
+
+-   DVR SRL no info trovate
+
+-   K MODE S.R.L. piumini d'oca da città
+
+-   RE3 SRL SOCIETA' BENEFIT gestione rifiuto tessile
+
+-   AUTHIER SRL giacche da donna
+
+##### Inclusi
+
+-   PASASPORT S.R.L. altro rispetto a sport è una quota marginale della produzione
+
+-   4-14 FACTORY S.R.L. abbigliamento tattico
+
+### Versione pulita
+
+Elimina tutte le imprese che non realizzano calzature per lo sport, i.e. che non fanno parte di sport_cal
+
+```{r}
+data_chiuso_w_cal <- data_chiuso %>%
+  filter(!(ATECO.2007.codice == "152010" & 
+             !( Ragione.sociale %in% sport_calz)))
+```
+
+Elimina tutte le imprese che non realizzano confezioni per lo sport, i.e. che fanno parte di NO_sport_cong
+
+```{r}
+data_chiuso_w_cal_sport <- data_chiuso_w_cal %>%
+  filter(!( Ragione.sociale %in% NO_sport_cong))
+
+
+
+```
+
+Aggiungere colonna con descrizione ATECO, eliminare colonne superflue
+
+```{r}
+
+DEF <- data_chiuso_w_cal_sport %>% 
+mutate(
+    descrizione_ateco_2007 = case_when(
+      ATECO.2007.codice == 141929 ~ "Confezioni di abbigliamento sportivo o di altri indumenti particolari",
+      ATECO.2007.codice == 152010 ~ "Fabbricazione di calzature",
+      ATECO.2007.codice == 301200 ~ "Costruzione di imbarcazioni da diporto e sportive",
+      ATECO.2007.codice == 309210 ~ "Fabbricazione e montaggio di biciclette",
+      ATECO.2007.codice == 309220 ~ "Fabbricazione di parti ed accessori per biciclette",
+      ATECO.2007.codice == 323000 ~ "Fabbricazione di articoli sportivi",
+      TRUE ~ NA_character_
+    )
+  ) %>% 
+  relocate(descrizione_ateco_2007, .after = ATECO.2007.codice) %>% 
+  select(!NACE.Rev..2) %>% 
+  select(!X) %>% 
+  select(!Descrizione.di.consolidamento)
+
+length(DEF$Ragione.sociale)
+
+```
+
+Le imprese selezionate per descrivere questo tipo di manifattura sono 228.
+
+Salvare nuovo dataset
+
+```{r}
+write.csv(DEF, here("data/imprese selezionate da 1603 mstl.csv"))
+```
+
+## Analisi
+
+```{r}
+
+DEF_data <- read.csv(here("data/imprese selezionate da 1603 mstl.csv"))
+
+```
+
+#### per settore ATECO
+
+Bilancio somma
+
+```{r}
+
+library(dplyr)
+library(gt)
+
+tab_paper <- DEF_data %>% 
+  group_by(ATECO.2007.codice, descrizione_ateco_2007) %>% 
+  summarise(
+    ricavi_totali_triennio = 1000 * sum(
+      Ricavi.delle.vendite.migl.EUR.2024 +
+      Ricavi.delle.vendite.migl.EUR.2023 +
+      Ricavi.delle.vendite.migl.EUR.2022,
+      na.rm = TRUE
+    ),
+    numero_imprese = n(),
+    `Mediana EBITDA/Vendite` = median(
+      c(EBITDA.Vendite...2022, EBITDA.Vendite...2023, EBITDA.Vendite...2024),
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>% 
+  mutate(
+    ATECO.2007.codice = as.character(ATECO.2007.codice),
+    percentuale_ricavi = round(
+      100 * ricavi_totali_triennio / sum(ricavi_totali_triennio, na.rm = TRUE),
+      1
+    )
+  ) %>% 
+  arrange(desc(ricavi_totali_triennio)) %>% 
+  bind_rows(
+    summarise(
+      .,
+      ATECO.2007.codice = "Totale",
+      descrizione_ateco_2007 = " ",
+      ricavi_totali_triennio = sum(ricavi_totali_triennio, na.rm = TRUE),
+      numero_imprese = sum(numero_imprese, na.rm = TRUE),
+      percentuale_ricavi = 100.0
+    )
+  )
+```
+
+Salva in excel
+
+```{r}
+writexl::write_xlsx(tab_paper, here("data/bilancio somma per ateco.xlsx"))
+```
+
+Grafico
+
+```{r}
+
+tab_bar <- tab_paper %>% 
+  filter(ATECO.2007.codice != "Totale") %>% 
+  mutate(
+    descrizione_ateco_2007 = factor(
+      descrizione_ateco_2007,
+      levels = descrizione_ateco_2007[order(percentuale_ricavi)]
+    )
+  )
+
+grafico_bar_settori <- ggplot(
+  tab_bar,
+  aes(x = descrizione_ateco_2007, y = percentuale_ricavi)
+) +
+  geom_col(fill = "steelblue") +
+  geom_text(
+    aes(label = paste0(percentuale_ricavi, "%")),
+    hjust = -0.3,
+    size = 6,
+  ) +
+  coord_flip() +
+  labs(
+    title = "Percentule dei ricavi per settore "
+  ) +
+  ylab(NULL) +
+  xlab(NULL) +
+  theme_minimal(base_size = 13,) +
+  my_theme +
+  theme(plot.title = element_text(hjust = -3),
+        plot) +
+    expand_limits(y = max(tab_bar$percentuale_ricavi) * 1.15)
+
+ggsave(
+  filename = here("Plot/grafico_bar_settori_ateco.png"),
+  plot = grafico_bar_settori,
+  width = 10,
+  height = 7,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+```
+
+
+#### Distribuzione dei ricavi per anno e quantili
+
+Andamento nei tre anni per quantili (25,50,75)
+
+```{r}
+library(dplyr)
+library(tibble)
+
+tabella_percentili <- tibble(
+  Percentile = c("25 percentile", "50 percentile", "75 percentile"),
+  `2022` = 1000*quantile(DEF_data$Ricavi.delle.vendite.migl.EUR.2022,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE),
+  `2023` = 1000*quantile(DEF_data$Ricavi.delle.vendite.migl.EUR.2023,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE),
+  `2024` = 1000*quantile(DEF_data$Ricavi.delle.vendite.migl.EUR.2024,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE)
+)
+
+tabella_percentili
+```
+
+Salva excel
+
+```{r}
+writexl::write_xlsx(tabella_percentili, here("data/distribuzione ricavi per anno.xlsx"))
+```
+
+Grafico andamento per quantili (25,50,75)
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+ricavi_long <- DEF_data %>% 
+  select(
+    `Ricavi.delle.vendite.migl.EUR.2022`,
+    `Ricavi.delle.vendite.migl.EUR.2023`,
+    `Ricavi.delle.vendite.migl.EUR.2024`
+  ) %>% 
+  pivot_longer(
+    cols = everything(),
+    names_to = "anno",
+    values_to = "ricavi"
+  ) %>% 
+  mutate(
+    anno = case_when(
+      anno == "Ricavi.delle.vendite.migl.EUR.2022" ~ "2022",
+      anno == "Ricavi.delle.vendite.migl.EUR.2023" ~ "2023",
+      anno == "Ricavi.delle.vendite.migl.EUR.2024" ~ "2024"
+    ),
+    anno = factor(anno, levels = c("2022", "2023", "2024"))
+  )
+
+quantili_ricavi <- ricavi_long %>% 
+  group_by(anno) %>% 
+  summarise(
+    p25 = quantile(ricavi, 0.25, na.rm = TRUE),
+    p50 = quantile(ricavi, 0.50, na.rm = TRUE),
+    p75 = quantile(ricavi, 0.75, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  pivot_longer(
+    cols = c(p25, p50, p75),
+    names_to = "quantile",
+    values_to = "valore"
+  ) %>% 
+  mutate(
+    quantile = factor(quantile, levels = c("p25", "p50", "p75")),
+    label = case_when(
+      quantile == "p25" ~ "25° percentile",
+      quantile == "p50" ~ "50° percentile",
+      quantile == "p75" ~ "75° percentile"
+    )
+  )
+
+labels_finali <- quantili_ricavi %>% 
+  filter(anno == "2024")
+
+
+my_theme <-  theme(
+    axis.text.y = element_text(size = 12,color = "black" ),
+    axis.text.x = element_text(size = 12),
+    plot.title = element_text(vjust = 0, 
+                              size = 20),
+    axis.title = element_text(size = 16,color = "black" ))
+
+
+quantili_plot <- ggplot(quantili_ricavi, aes(x = anno, y = valore, group = quantile, color = quantile)) +
+  geom_line(linewidth = 2) +
+  geom_point(size = 3) +
+  geom_text(
+    data = labels_finali,
+    aes(label = label),
+    hjust = -0.15,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
+  scale_color_manual(
+    values = c(
+      "p25" = "#1b9e77",
+      "p50" = "#d95f02",
+      "p75" = "#7570b3"
+    )
+  ) +
+  labs(
+    title = "Distribuzione dei ricavi 2022-2024",
+    x = "",
+    y = "Ricavi delle vendite (migl. EUR)",
+    color = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none"
+  ) +
+  coord_cartesian(clip = "off") +
+  my_theme
+  
+
+ggsave(
+  filename = here("Plot/V1grafico andamento per quantili.png"),
+  plot = quantili_plot,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white")
+
+
+```
+
+Assi y diversi per cogliere andamenti all'interno dei percentili
+
+```{r}
+
+
+ricavi_long <- DEF_data %>% 
+  select(
+    `Ricavi.delle.vendite.migl.EUR.2022`,
+    `Ricavi.delle.vendite.migl.EUR.2023`,
+    `Ricavi.delle.vendite.migl.EUR.2024`
+  ) %>% 
+  pivot_longer(
+    cols = everything(),
+    names_to = "anno",
+    values_to = "ricavi"
+  ) %>% 
+  mutate(
+    anno = case_when(
+      anno == "Ricavi.delle.vendite.migl.EUR.2022" ~ "2022",
+      anno == "Ricavi.delle.vendite.migl.EUR.2023" ~ "2023",
+      anno == "Ricavi.delle.vendite.migl.EUR.2024" ~ "2024"
+    ),
+    anno = factor(anno, levels = c("2022", "2023", "2024"))
+  )
+
+quantili_ricavi <- ricavi_long %>% 
+  group_by(anno) %>% 
+  summarise(
+    p25 = quantile(ricavi, 0.25, na.rm = TRUE),
+    p50 = quantile(ricavi, 0.50, na.rm = TRUE),
+    p75 = quantile(ricavi, 0.75, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  pivot_longer(
+    cols = c(p25, p50, p75),
+    names_to = "quantile",
+    values_to = "valore"
+  ) %>% 
+  mutate(
+    quantile = factor(
+      quantile,
+      levels = c("p75", "p50", "p25"),
+      labels = c("75° percentile", "Mediana", "25° percentile")
+    )
+  )
+
+grafico_quantili_facet <- ggplot(
+  quantili_ricavi,
+  aes(x = anno, y = valore, group = 1, color = quantile)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  facet_grid(rows = vars(quantile), scales = "free_y", switch = "y") +
+  scale_color_manual(
+    values = c(
+      "75° percentile" = "#7570b3",
+      "Mediana" = "#d95f02",
+      "25° percentile" = "#1b9e77"
+    )
+  ) +
+  labs(
+    title = "",
+    x = "",
+    y = ""
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    panel.spacing.y = unit(1.2, "lines"),
+    panel.border = element_rect(color = "grey40", fill = NA, linewidth = 0.8),
+    strip.placement = "outside",
+    strip.text.y.left = element_text(face = "bold", angle = 0),
+    strip.background = element_rect(fill = "grey90", color = "grey40", linewidth = 0.8)
+  ) +
+  my_theme
+
+ggsave(
+  filename = here("Plot/V2grafico andamento per quantili.png"),
+  plot = grafico_quantili_facet,
+  width = 6,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+
+```
+
+#### Distribuzione di EBIDTA/ricavi per anno e quantili
+
+```{r}
+library(dplyr)
+library(tibble)
+
+EBV_tabella_percentili <- tibble(
+  Percentile = c("25 percentile", "50 percentile", "75 percentile"),
+  `2022` = quantile(DEF_data$EBITDA.Vendite...2022,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE),
+  `2023` = quantile(DEF_data$EBITDA.Vendite...2023,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE),
+  `2024` = quantile(DEF_data$EBITDA.Vendite...2024,
+                    probs = c(0.25, 0.50, 0.75), na.rm = TRUE)
+)
+
+EBV_tabella_percentili
+```
+
+Salva excel (EBITDA/vendite)
+
+```{r}
+writexl::write_xlsx(EBV_tabella_percentili, here("data/distribuzione EBITDA su vendite per anno.xlsx"))
+```
+
+Grafico andamento per quantili (25,50,75)
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+EBITDAV_long <- DEF_data %>% 
+  select(
+    EBITDA.Vendite...2022,
+    EBITDA.Vendite...2023,
+    EBITDA.Vendite...2024
+  ) %>% 
+  pivot_longer(
+    cols = everything(),
+    names_to = "anno",
+    values_to = "EBITDA_vendite"
+  ) %>% 
+  mutate(
+    anno = case_when(
+      anno == "EBITDA.Vendite...2022" ~ "2022",
+      anno == "EBITDA.Vendite...2023" ~ "2023",
+      anno == "EBITDA.Vendite...2024" ~ "2024"
+    ),
+    anno = factor(anno, levels = c("2022", "2023", "2024"))
+  )
+
+quantili_EBITDAV <- EBITDAV_long %>% 
+  group_by(anno) %>% 
+  summarise(
+    p25 = quantile(EBITDA_vendite, 0.25, na.rm = TRUE),
+    p50 = quantile(EBITDA_vendite, 0.50, na.rm = TRUE),
+    p75 = quantile(EBITDA_vendite, 0.75, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  pivot_longer(
+    cols = c(p25, p50, p75),
+    names_to = "quantile",
+    values_to = "valore"
+  ) %>% 
+  mutate(
+    quantile = factor(quantile, levels = c("p25", "p50", "p75")),
+    label = case_when(
+      quantile == "p25" ~ "25° percentile",
+      quantile == "p50" ~ "50° percentile",
+      quantile == "p75" ~ "75° percentile"
+    )
+  )
+
+labels_finali <- quantili_EBITDAV %>% 
+  filter(anno == "2024")
+
+
+
+```
+
+```{r}
+quantili_plot <- ggplot(quantili_EBITDAV, aes(x = anno, y = valore, group = quantile, color = quantile)) +
+  geom_line(linewidth = 2) +
+  geom_point(size = 3) +
+  geom_text(
+    data = labels_finali,
+    aes(label = label),
+    hjust = -0.15,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
+  scale_color_manual(
+    values = c(
+      "p25" = "#1b9e77",
+      "p50" = "#d95f02",
+      "p75" = "#7570b3"
+    )
+  ) +
+  scale_y_continuous(
+    limits = c(0, 14),
+    breaks = seq(0, 14, by = 2)
+  ) +
+  labs(
+    title = "Andamento EBITDA/vendite 2022-2024",
+    x = "",
+    y = "EBITDA/vendite",
+    color = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none"
+  ) +
+  coord_cartesian(clip = "off") +
+  my_theme +
+  theme( axis.text.x = element_text(size = 16))
+```
+
+```{r}
+ggsave(
+  filename = here("Plot/EBITDAV_V1grafico andamento per quantili.png"),
+  plot = quantili_plot,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white")
+
+
+```
+
+#### Territorio
+
+#####Per regione, fatturato, EBITDA/Ricavi, n dip
+
+```{r}
+gr_DEF_data <- DEF_data %>% 
+  group_by(Indirizzo.sede.legale...Regione) %>%
+  summarise(
+    n_imprese = n(),
+    Ricavi_tot = 1000 * sum(
+      Ricavi.delle.vendite.migl.EUR.2024 +
+      Ricavi.delle.vendite.migl.EUR.2023 +
+      Ricavi.delle.vendite.migl.EUR.2022,
+      na.rm = TRUE
+    ),
+    dipendenti_tot=sum(Dipendenti..Ultimo.anno..Ultimo.anno.disp., na.rm = T),
+     `Mediana EBITDA/Vendite` = median(
+      c(EBITDA.Vendite...2022, EBITDA.Vendite...2023, EBITDA.Vendite...2024),
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>% 
+  mutate(
+    percentuale_fatturato = round(100 * Ricavi_tot / sum(Ricavi_tot, na.rm = TRUE), 1)
+  )
+
+gr_DEF_data
+```
+
+```{r}
+writexl::write_xlsx(gr_DEF_data, here("data/Per regione triennio_imprese, fatturato, EBITDAVendite.xlsx"))
+
+```
+
+#####per provincia
+
+```{r}
+pr_DEF_data <- 
+  DEF_data %>% 
+  group_by(Provincia
+  ) %>%
+  summarise(
+    n_imprese = n(),
+    Ricavi_tot = 1000*sum(
+      Ricavi.delle.vendite.migl.EUR.2024 +
+      Ricavi.delle.vendite.migl.EUR.2023 +
+      Ricavi.delle.vendite.migl.EUR.2022,
+      na.rm = TRUE
+    ),
+    dipendenti_tot=sum(Dipendenti..Ultimo.anno..Ultimo.anno.disp., na.rm = T),
+     `Mediana EBITDA/Vendite` = median(
+      c(EBITDA.Vendite...2022, EBITDA.Vendite...2023, EBITDA.Vendite...2024),
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>% 
+  mutate(
+    percentuale_fatturato = round(100 * Ricavi_tot / sum(Ricavi_tot, na.rm = TRUE), 1)
+  )
+
+```
+
+```{r}
+writexl::write_xlsx(pr_DEF_data, here("data/distribuzione per Provincia triennio.xlsx"))
+```
+
+
+Barplot numero di imprese nelle province
+```{r}
+library(treemap)
+
+treemap(
+  pr_DEF_data,
+  index = "Provincia",
+  vSize = "n_imprese",
+  type = "index",
+  title = "Numero di imprese per provincia"
+)
+```
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(here)
+
+p_barplot <- pr_DEF_data %>%
+  arrange(n_imprese) %>%
+  mutate(Provincia = factor(Provincia, levels = Provincia)) %>%
+  ggplot(aes(x = Provincia, y = n_imprese)) +
+  geom_col(fill = "steelblue", width = 0.65) +
+  geom_text(aes(label = n_imprese),
+            hjust = -0.8, size = 5) +
+  coord_flip() +
+  labs(
+    title = "Numero di imprese attive\nnella manifattura del benessere personale\ne del tempo libero, per provincia",
+    x = NULL,
+    y = NULL
+  ) +
+  expand_limits(y = max(pr_DEF_data$n_imprese) * 1.12) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    axis.text.y = element_text(size = 14, margin = margin(r = 2)),
+    axis.text.x = element_blank(),
+    axis.ticks = element_blank(),
+    plot.title = element_text(size = 18, hjust = 0, margin = margin(b = 12))
+  )
+
+p_barplot
+
+ggsave(
+  filename = here("Plot", "barplot.png"),
+  plot = p_barplot,
+  width = 8,
+  height = 7,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+```
+
+
+
+
+
+#####  EBITDA/ricavi per regione e anno 
+
+```{r}
+
+ EBV_percentili_regione_long <- DEF_data %>%
+     group_by(Indirizzo.sede.legale...Regione) %>%
+     summarise(
+         `25 percentile 2022` = quantile(EBITDA.Vendite...2022, probs = 0.25, na.rm = TRUE),
+         `50 percentile 2022` = quantile(EBITDA.Vendite...2022, probs = 0.50, na.rm = TRUE),
+         `75 percentile 2022` = quantile(EBITDA.Vendite...2022, probs = 0.75, na.rm = TRUE),
+         
+         `25 percentile 2023` = quantile(EBITDA.Vendite...2023, probs = 0.25, na.rm = TRUE),
+         `50 percentile 2023` = quantile(EBITDA.Vendite...2023, probs = 0.50, na.rm = TRUE),
+         `75 percentile 2023` = quantile(EBITDA.Vendite...2023, probs = 0.75, na.rm = TRUE),
+       
+       `25 percentile 2024` = quantile(EBITDA.Vendite...2024, probs = 0.25, na.rm = TRUE),
+         `50 percentile 2024` = quantile(EBITDA.Vendite...2024, probs = 0.50, na.rm = TRUE),
+        `75 percentile 2024` = quantile(EBITDA.Vendite...2024, probs = 0.75, na.rm = TRUE)
+  ) 
+EBV_percentili_regione_long
+```
+
+
+```{r}
+
+```
+
+
+
+
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code.
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*.
