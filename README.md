@@ -6,21 +6,20 @@ Analysis carried out during my internship at **Fondazione Nord Est**.
 
 ## What the analysis does
 
-- **Defining the sector.** Firms are extracted by ATECO code and kept only if they were active at the time of extraction, have unconsolidated accounts, and report non-zero revenues in all three years from 2022 to 2024. Sectors that mix sport and non-sport products, such as footwear (ATECO 15.20.10) and apparel, are screened firm by firm. Only producers of sports footwear and sportswear are kept, and the inclusion and exclusion choices are documented in `Code/markdown.Rmd`.
+- **Defining the sector.** Firms are extracted by ATECO code and kept only if they were active at the time of extraction, have unconsolidated accounts, and report non-zero revenues in all three years from 2022 to 2024. Sectors that mix sport and non-sport products, such as footwear (ATECO 15.20.10) and apparel, are screened firm by firm. Only producers of sports footwear and sportswear are kept, and the inclusion and exclusion choices are documented in `Code/analysis.Rmd`.
 - **Performance.** The analysis covers the distribution of revenues and of EBITDA/sales by year and by quantile, and the sector's composition and aggregate balance sheets by ATECO code.
 - **Geography.** Firms are counted by region and province, and registered offices are geocoded with OpenStreetMap through `tidygeocoder` to map where the companies are located. Treviso and Vicenza alone host more than half of the firms.
 
-<p align="center"><img src="Plot/V2 Localizzazione imprese.png" width="600" alt="Location of sport and leisure manufacturers in the North-East"></p>
+<p align="center"><img src="Plot/map-firms.png" width="600" alt="Location of sport and leisure manufacturers in the North-East"></p>
 
 ## Repository structure
 
 ```
 ├── Code/
-│   ├── markdown.Rmd     # main notebook: cleaning, sector selection, analysis, plots
-│   ├── script 1.R       # first version of the cleaning script
-│   └── posizione.R      # geocoding of registered offices
+│   ├── analysis.Rmd     # main notebook: cleaning, sector selection, analysis, plots
+│   └── geocoding.R      # geocoding of registered offices
 ├── Plot/                # charts and maps (aggregate results only)
-└── Analisi mstl.Rproj
+└── northeast-sport-leisure-manufacturing.Rproj
 ```
 
 ## Data
